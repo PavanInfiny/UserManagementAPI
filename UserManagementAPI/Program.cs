@@ -1,17 +1,19 @@
 using System.Collections.Concurrent;
-using System.Net.Mail; // Needed for MailAddress for email validation
+using System.Net.Mail;
+using Microsoft.AspNetCore.Diagnostics; 
+
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+
 builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddLogging(configure => configure.AddConsole());
+
 
 var app = builder.Build();
 
-// --- Global Exception Handling (Added with Copilot's help!) ---
-// This middleware catches any unhandled exceptions in the pipeline
-// and returns a 500 Internal Server Error, preventing API crashes.
+
 app.UseExceptionHandler(exceptionHandlerApp =>
 {
     exceptionHandlerApp.Run(async context =>
@@ -20,13 +22,13 @@ app.UseExceptionHandler(exceptionHandlerApp =>
         context.Response.ContentType = "application/json";
 
         var exceptionHandlerPathFeature =
-            context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+            context.Features.Get<IExceptionHandlerPathFeature>();
 
         if (exceptionHandlerPathFeature?.Error is Exception ex)
         {
-            // In a real application, you'd log this exception using ILogger
-            // For now, we'll return a more detailed message in development
-            // and a generic one in production.
+            var logger = context.RequestServices.GetRequiredService<ILogger<Program>>();
+            logger.LogError(ex, "An unhandled exception occurred: {ErrorMessage}", ex.Message);
+
             await context.Response.WriteAsJsonAsync(new
             {
                 error = "An unexpected error occurred.",
@@ -36,7 +38,6 @@ app.UseExceptionHandler(exceptionHandlerApp =>
     });
 });
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -44,15 +45,16 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
-// In-memory thread-safe store for User records
+app.UseMiddleware<AuthenticationMiddleware>();
+
+app.UseMiddleware<LoggingMiddleware>();
+
+
 var users = new ConcurrentDictionary<Guid, User>();
 
-// Seed example user
 var seed = new User(Guid.NewGuid(), "Jane", "Doe", "jane.doe@example.com");
 users[seed.Id] = seed;
 
-// --- Helper for Email Validation (Suggested by Copilot!) ---
-// This method checks if a string is a valid email format.
 static bool IsValidEmail(string email)
 {
     if (string.IsNullOrWhiteSpace(email)) return false;
@@ -67,17 +69,13 @@ static bool IsValidEmail(string email)
     }
 }
 
-// CRUD endpoints
-
-// List all users with pagination (Optimized with Copilot's help!)
 app.MapGet("/users", (int page = 1, int pageSize = 10) =>
 {
-    // Ensure page and pageSize are within reasonable bounds
     if (page < 1) page = 1;
-    if (pageSize < 1 || pageSize > 100) pageSize = 10; // Limit max page size to prevent abuse
+    if (pageSize < 1 || pageSize > 100) pageSize = 10;
 
     var pagedUsers = users.Values
-                          .OrderBy(u => u.FirstName) // Order for consistent pagination results
+                          .OrderBy(u => u.FirstName)
                           .Skip((page - 1) * pageSize)
                           .Take(pageSize)
                           .ToList();
@@ -86,7 +84,6 @@ app.MapGet("/users", (int page = 1, int pageSize = 10) =>
 })
 .WithName("GetUsers");
 
-// Get single user by id
 app.MapGet("/users/{id:guid}", (Guid id) =>
 {
     return users.TryGetValue(id, out var user)
@@ -95,18 +92,14 @@ app.MapGet("/users/{id:guid}", (Guid id) =>
 })
 .WithName("GetUserById");
 
-// Create a new user (Enhanced with Copilot's validation suggestions!)
 app.MapPost("/users", (CreateUserDto dto) =>
 {
-    // Basic validation for required fields
     if (string.IsNullOrWhiteSpace(dto.FirstName) || string.IsNullOrWhiteSpace(dto.Email))
         return Results.BadRequest("FirstName and Email are required.");
 
-    // Email format validation
     if (!IsValidEmail(dto.Email))
         return Results.BadRequest("Invalid email format.");
 
-    // Duplicate email check
     if (users.Values.Any(u => u.Email.Equals(dto.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
         return Results.Conflict("A user with this email already exists.");
 
@@ -116,17 +109,14 @@ app.MapPost("/users", (CreateUserDto dto) =>
 })
 .WithName("CreateUser");
 
-// Update an existing user (Enhanced with Copilot's validation suggestions!)
 app.MapPut("/users/{id:guid}", (Guid id, UpdateUserDto dto) =>
 {
     if (!users.TryGetValue(id, out var existing))
         return Results.NotFound();
 
-    // If email is provided in DTO, validate its format
     if (!string.IsNullOrWhiteSpace(dto.Email) && !IsValidEmail(dto.Email))
         return Results.BadRequest("Invalid email format.");
 
-    // If email is provided and different from existing, check for duplicates with other users
     if (!string.IsNullOrWhiteSpace(dto.Email) &&
         !dto.Email.Equals(existing.Email, StringComparison.OrdinalIgnoreCase) &&
         users.Values.Any(u => u.Id != id && u.Email.Equals(dto.Email.Trim(), StringComparison.OrdinalIgnoreCase)))
@@ -146,7 +136,6 @@ app.MapPut("/users/{id:guid}", (Guid id, UpdateUserDto dto) =>
 })
 .WithName("UpdateUser");
 
-// Delete a user
 app.MapDelete("/users/{id:guid}", (Guid id) =>
 {
     return users.TryRemove(id, out _)
@@ -157,7 +146,90 @@ app.MapDelete("/users/{id:guid}", (Guid id) =>
 
 app.Run();
 
-// --- Record Definitions ---
 record User(Guid Id, string FirstName, string? LastName, string Email);
 record CreateUserDto(string FirstName, string? LastName, string Email);
 record UpdateUserDto(string? FirstName, string? LastName, string? Email);
+
+
+public class LoggingMiddleware
+{
+    private readonly RequestDelegate _next;
+    private readonly ILogger<LoggingMiddleware> _logger;
+
+    public LoggingMiddleware(RequestDelegate next, ILogger<LoggingMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        _logger.LogInformation(
+            "Request: {Method} {Path} from {RemoteIpAddress}",
+            context.Request.Method,
+            context.Request.Path,
+            context.Connection.RemoteIpAddress);
+
+        var originalBodyStream = context.Response.Body;
+        using var responseBody = new MemoryStream();
+        context.Response.Body = responseBody;
+
+        await _next(context);
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+        string responseBodyText = await new StreamReader(context.Response.Body).ReadToEndAsync();
+        context.Response.Body.Seek(0, SeekOrigin.Begin);
+
+        _logger.LogInformation(
+            "Response: {StatusCode} {ContentType} Body: {ResponseBody}",
+            context.Response.StatusCode,
+            context.Response.ContentType,
+            responseBodyText.Length > 500 ? "[Body too large to log]" : responseBodyText); 
+
+        await responseBody.CopyToAsync(originalBodyStream); 
+    }
+}
+
+public class AuthenticationMiddleware
+{
+    private readonly RequestDelegate _next;
+    private readonly ILogger<AuthenticationMiddleware> _logger;
+    private const string ExpectedToken = "my-secret-token-123"; 
+
+    public AuthenticationMiddleware(RequestDelegate next, ILogger<AuthenticationMiddleware> logger)
+    {
+        _next = next;
+        _logger = logger;
+    }
+
+    public async Task InvokeAsync(HttpContext context)
+    {
+        if (context.Request.Path.StartsWithSegments("/openapi") ||
+            context.Request.Path.StartsWithSegments("/swagger"))
+        {
+            await _next(context);
+            return;
+        }
+
+        if (!context.Request.Headers.TryGetValue("Authorization", out var authHeader))
+        {
+            _logger.LogWarning("Authentication failed: No Authorization header.");
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new { error = "Unauthorized", message = "Authorization header missing." });
+            return;
+        }
+
+        var token = authHeader.ToString().Replace("Bearer ", "", StringComparison.OrdinalIgnoreCase).Trim();
+
+        if (token != ExpectedToken)
+        {
+            _logger.LogWarning("Authentication failed: Invalid token provided.");
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsJsonAsync(new { error = "Unauthorized", message = "Invalid token." });
+            return;
+        }
+
+        _logger.LogInformation("Authentication successful for request.");
+        await _next(context);
+    }
+}
+

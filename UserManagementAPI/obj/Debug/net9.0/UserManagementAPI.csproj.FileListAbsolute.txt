@@ -32,3 +32,4 @@ C:\Users\z005596y\Desktop\training\c#training\selfPractice\coursera\UserManageme
 C:\Users\z005596y\Desktop\training\c#training\selfPractice\coursera\UserManagementAPI\obj\Debug\net9.0\UserManagementAPI.pdb
 C:\Users\z005596y\Desktop\training\c#training\selfPractice\coursera\UserManagementAPI\obj\Debug\net9.0\UserManagementAPI.genruntimeconfig.cache
 C:\Users\z005596y\Desktop\training\c#training\selfPractice\coursera\UserManagementAPI\obj\Debug\net9.0\ref\UserManagementAPI.dll
+C:\Users\z005596y\Desktop\training\c#training\selfPractice\coursera\UserManagementAPI\obj\Debug\net9.0\UserManagementAPI.sourcelink.json
