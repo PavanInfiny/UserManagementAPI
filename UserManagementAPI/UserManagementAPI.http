@@ -1,0 +1,27 @@
+@UserManagementAPI_HostAddress = http://localhost:5112
+
+GET {{UserManagementAPI_HostAddress}}/users
+Accept: application/json
+
+###
+GET {{UserManagementAPI_HostAddress}}/users/a95a152c-6746-41cb-bda5-cd18a18830e8
+Accept: application/json
+###
+POST {{UserManagementAPI_HostAddress}}/users
+Content-Type: application/json
+{
+    "FirstName" : "Pavan",
+    "LastName":"Kumar",
+    "Email":"ex@gmail.com"
+}
+###
+PUT {{UserManagementAPI_HostAddress}}/users/a95a152c-6746-41cb-bda5-cd18a18830e8
+Content-Type: application/json
+{
+    "FirstName" : "vishal",
+    "LastName":"Kumar",
+    "Email":"ex@gmail.com"
+}
+###
+DELETE {{UserManagementAPI_HostAddress}}/users/a95a152c-6746-41cb-bda5-cd18a18830e8
+Content-Type: application/json

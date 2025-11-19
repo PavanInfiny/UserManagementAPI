@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "/AWuChFOPXA=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\z005596y\\Desktop\\training\\c#training\\selfPractice\\coursera\\UserManagementAPI\\UserManagementAPI.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\z005596y\\.nuget\\packages\\microsoft.aspnetcore.openapi\\9.0.8\\microsoft.aspnetcore.openapi.9.0.8.nupkg.sha512",
+    "C:\\Users\\z005596y\\.nuget\\packages\\microsoft.openapi\\1.6.17\\microsoft.openapi.1.6.17.nupkg.sha512"
+  ],
+  "logs": []
+}
