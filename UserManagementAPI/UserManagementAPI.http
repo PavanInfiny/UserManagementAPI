@@ -1,10 +1,20 @@
 @UserManagementAPI_HostAddress = http://localhost:5112
-
+###
+GET {{UserManagementAPI_HostAddress}}/users
+Accept: application/json
+Authorization: Bearer my-secret-token-123
+###
+GET {{UserManagementAPI_HostAddress}}/users
+Accept: application/json
+Authorization: Bearer my-secret-token-123
+###
 GET {{UserManagementAPI_HostAddress}}/users
 Accept: application/json
 
 ###
+
 GET {{UserManagementAPI_HostAddress}}/users/a95a152c-6746-41cb-bda5-cd18a18830e8
+
 Accept: application/json
 ###
 POST {{UserManagementAPI_HostAddress}}/users
